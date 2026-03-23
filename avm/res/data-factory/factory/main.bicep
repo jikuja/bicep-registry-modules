@@ -54,11 +54,17 @@ param gitHostName string = ''
 @description('Optional. Add the last commit id from your git repo.')
 param gitLastCommitId string = ''
 
+@description('Optional. Retain existing gitLastCommitId value if `gitLastCommitId` is empty')
+param retainGitLastCommitId bool = false
+
 @description('Optional. Add the tenantId of your Azure subscription.')
 param gitTenantId string = ''
 
 @description('Optional. List of Global Parameters for the factory.')
 param globalParameters resourceInput<'Microsoft.DataFactory/factories@2018-06-01'>.properties.globalParameters?
+
+@description('Optional. Retain existing global parameters if `globalParameters` if null or empty')
+param retainGlobalParameters bool = false
 
 @description('Optional. Purview Account resource identifier.')
 param purviewResourceId string?
@@ -196,7 +202,6 @@ resource dataFactory 'Microsoft.DataFactory/factories@2018-06-01' = {
             collaborationBranch: gitCollaborationBranch
             rootFolder: gitRootFolder
             disablePublish: gitDisablePublish
-            lastCommitId: gitLastCommitId
             tenantId: gitTenantId
           },
           (gitRepoType == 'FactoryVSTSConfiguration'
@@ -204,9 +209,18 @@ resource dataFactory 'Microsoft.DataFactory/factories@2018-06-01' = {
                 projectName: gitProjectName
               }
             : {}),
+          (retainGitLastCommitId && this.exists() && gitLastCommitId == ''
+            ? {
+                lastCommitId: this.existingResource()!.properties.repoConfiguration.lastCommitId
+              }
+            : {
+                lastCommitId: gitLastCommitId
+              }),
           {}
         )
-    globalParameters: globalParameters
+    globalParameters: (retainGlobalParameters && this.exists() && (globalParameters == null || empty(globalParameters))
+      ? this.existingResource()!.properties.globalParameters
+      : globalParameters)
     publicNetworkAccess: !empty(publicNetworkAccess)
       ? any(publicNetworkAccess)
       : (!empty(privateEndpoints) ? 'Disabled' : null)
